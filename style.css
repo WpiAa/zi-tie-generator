@@ -1795,6 +1795,24 @@ h3 {
   background: #fbfcfa;
 }
 
+/* 「无笔画」入口：虚线框，与真实笔画区分开 */
+.stroke-chip.ghost {
+  border-style: dashed;
+  border-color: #c6d4c4;
+  background: #fbfdfa;
+  color: #6f8574;
+}
+
+.stroke-chip.ghost canvas {
+  background: transparent;
+}
+
+.stroke-chip.ghost:hover:not(:disabled) {
+  border-color: #9fb59c;
+  border-style: solid;
+  background: #f1f7ee;
+}
+
 .stroke-selected-pane {
   display: flex;
   flex-direction: column;
@@ -1949,4 +1967,284 @@ h3 {
 
 .stroke-library::-webkit-scrollbar-track,.stroke-rows::-webkit-scrollbar-track,.stroke-summary::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* ---------- 整体缩放：100% 时版面偏大，统一收到 90% ---------- */
+html {
+  zoom: .9;
+}
+
+@media print {
+  html,
+  body {
+    zoom: 1;
+  }
+}
+
+/* ---------- 设置面板层级：分组标题 / 数值 / 控件 三段分明 ---------- */
+.settings-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #3f5c49;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+
+.settings-panel h3:before {
+  content: '';
+  flex-shrink: 0;
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: #7ba088;
+}
+
+.settings-panel label,
+.switch-row,
+.color-row,
+.number-row {
+  color: #3b5445;
+  font-weight: 600;
+}
+
+.settings-panel .settings-title h2 {
+  color: #2f4a3b;
+}
+
+.settings-panel section {
+  border-bottom-color: #d9e3d5;
+}
+
+/* 当前值单独做成小标签，和标题、滑块拉开层次 */
+.range-label output {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #e9f1e6;
+  color: #2f6046;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 滑块：已选部分是深绿，未选部分是浅灰，一眼看出进度 */
+input[type=range] {
+  height: 4px;
+  background: linear-gradient(to right,#7ea58c 0,#7ea58c var(--p,0%),#e6ece4 var(--p,0%),#e6ece4 100%);
+}
+
+input[type=range]::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #4a7758;
+  box-shadow: 0 1px 3px #25402e2e;
+}
+
+input[type=range]::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 2px solid #4a7758;
+  box-shadow: 0 1px 3px #25402e2e;
+}
+
+/* ---------- 层级修正：分组标题必须比参数名更粗更大 ---------- */
+/* 右栏分组标题（字 样 / 每 行 字 样 / 描 红） */
+.settings-panel h3 {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2f513e;
+  letter-spacing: .12em;
+  margin-bottom: 10px;
+}
+
+.settings-panel h3:before {
+  width: 3px;
+  height: 13px;
+  background: #4f7a5e;
+}
+
+/* 左栏区块标题（纸上题签 / 格 式），和右栏分组标题同级 */
+.editor-section > h2 {
+  font-size: 13px;
+  font-weight: 700;
+  color: #2f513e;
+}
+
+.editor-section > h2 svg {
+  color: #4f7a5e;
+  stroke-width: 2.2;
+}
+
+/* 参数名（左栏 + 右栏）：统一加深，字号小于分组标题，颜色略浅一格 */
+.editor-section > label,
+.settings-panel label,
+.range-label,
+.switch-row,
+.color-row,
+.select-row,
+.number-row {
+  font-size: 12px;
+  font-weight: 600;
+  color: #3f5d4b;
+}
+
+/* 数值标签 */
+.range-label output {
+  font-size: 11px;
+  padding: 1px 6px;
+}
+
+/* 格线选项的说明文字 */
+.grid-choices button {
+  font-size: 10px;
+  color: #64796a;
+}
+
+.grid-choices button.active {
+  color: #2f6046;
+  font-weight: 700;
+}
+
+/* 输入框与下拉：文字也提一档对比 */
+input[type=text]::placeholder {
+  color: #9aa89d;
+}
+
+select {
+  color: #33503f;
+  font-weight: 600;
+}
+
+/* 分组标题再拔高一档：字号更大 + 浅底横条，确保一眼看出「这是大标题」 */
+.settings-panel h3 {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #274c37;
+  letter-spacing: .14em;
+  margin: 0 0 12px;
+  padding: 5px 9px 5px 10px;
+  border-radius: 4px;
+  background: #edf4e9;
+}
+
+.settings-panel h3:before {
+  width: 3px;
+  height: 14px;
+  background: #3f6b4f;
+}
+
+.editor-section > h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #274c37;
+  letter-spacing: .1em;
+  padding: 4px 8px;
+  margin-left: -2px;
+  border-radius: 4px;
+  background: #edf4e9;
+}
+
+.editor-section > h2 svg {
+  color: #3f6b4f;
+  stroke-width: 2.2;
+}
+
+.editor-section > h2 .count {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: #7b9085;
+}
+
+/* 左栏「字帖标题 · 显示在纸面上方」说明文字，与参数名同档 */
+.page-heading>label[for="sheetTitle"] {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #3f5d4b;
+}
+
+/* 参数名略收小半档，与大标题拉开尺寸差 */
+.editor-section > label,
+.settings-panel label,
+.range-label,
+.switch-row,
+.color-row,
+.select-row,
+.number-row {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #3f5d4b;
+}
+
+/* 右栏说明性提示文字 */
+.settings-panel .dialog-hint,
+.settings-panel .hint {
+  color: #6b8273;
+}
+
+/* 选项值：保持字号，但不再加粗、不再加底色，绝不超过标题的存在感 */
+.range-label output {
+  padding: 0;
+  background: none;
+  color: #4a6a58;
+  font-weight: 500;
+}
+
+.range-label output,
+.range-label output * {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 控件自身数值（页边距下拉、配色说明等）也收成常规字重 */
+select {
+  font-weight: 500;
+  color: #3f5d4b;
+}
+
+.grid-choices button {
+  font-weight: 400;
+  color: #6f8377;
+}
+
+.grid-choices button.active {
+  font-weight: 600;
+  color: #35624a;
+}
+
+/* 顶部「排版设置」与左栏小节标题同一档 */
+.settings-panel .settings-title h2 {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #274c37;
+}
+
+/* 笔画对话框里的分栏标题同步 */
+.pane-head h3 {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+/* 下拉控件字号与参数名对齐，避免控件值比标题还大 */
+.select-row select,
+select {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #3f5d4b;
+}
+
+/* 字体选择器文字与参数名同档 */
+.settings-panel #localFont {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* 字体选择行：文字与参数名同档，只把当前字体名做轻微加重 */
+.font-trigger {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #3f5d4b;
+  padding: 8px 0;
+}
+
+#selectedFontName {
+  font-size: 12px;
+  color: #34503f;
 }

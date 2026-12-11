@@ -126,11 +126,24 @@ def run():
         # 笔画字帖
         page.locator("#reset").click()
         page.wait_for_timeout(200)
+        assert page.evaluate("state.traceColor === '#94a3b8' && state.lineColor === '#64748b'"), "默认配色应为石板蓝"
+        assert "active" in (page.locator('[data-palette="ink"]').get_attribute("class") or ""), "石板配色应处于选中态"
+        assert page.evaluate("getComputedStyle(document.documentElement).zoom") == "0.9", "整体应缩放到 90%"
         page.locator('[data-mode="strokes"]').click()
         page.wait_for_timeout(250)
         assert page.locator("#strokeSummary li").count() == 3
-        assert page.evaluate("makeRows(getGeometry())[0].length === 1 + state.traceCount + 3"), "笔画行结构应为示范 + 描红 + 字例"
+        assert page.evaluate("makeRows(getGeometry())[0].length === 1 + state.traceCount + state.strokeGap + 3"), "笔画行结构应为示范 + 描红 + 空白 + 字例"
         assert page.evaluate("makeRows(getGeometry())[0][0].stroke === 'heng'")
+        # 笔画与字例之间可自定义空白格数
+        assert page.locator("#strokeGapRow").is_visible()
+        page.locator("#strokeGap").fill("3")
+        page.wait_for_timeout(200)
+        assert page.evaluate("makeRows(getGeometry())[0].filter((cell) => cell.blank).length === 3"), "应插入 3 个空白格"
+        page.locator("#strokeGap").fill("0")
+        page.wait_for_timeout(200)
+        assert page.evaluate("makeRows(getGeometry())[0].filter((cell) => cell.blank).length === 0"), "空白格应为 0"
+        page.locator("#strokeGap").fill("2")
+        page.wait_for_timeout(200)
         # 笔画与字例的大小/偏移互不影响
         assert page.locator("#strokeStyleRow").is_visible()
         assert page.locator("#fontSizeLabel").inner_text() == "字例大小"
@@ -145,9 +158,9 @@ def run():
         page.wait_for_timeout(150)
         page.locator("#editStrokes").click()
         assert page.locator("#strokeDialog").is_visible()
-        assert page.locator("#strokeLibrary .stroke-chip").count() == 27
+        assert page.locator("#strokeLibrary .stroke-chip").count() == 28
         # 27 个缩略图必须都真正画出墨迹（曾因悬停动画残留只剩一个点）
-        blanks = page.evaluate("""() => [...document.querySelectorAll('#strokeLibrary .stroke-chip canvas')].filter((canvas) => {
+        blanks = page.evaluate("""() => [...document.querySelectorAll('#strokeLibrary .stroke-chip:not(.ghost) canvas')].filter((canvas) => {
           const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
           let ink = 0;
           for (let i = 3; i < data.length; i += 4) if (data[i] > 20) ink++;
@@ -191,8 +204,50 @@ def run():
         page.wait_for_function("document.querySelector('#paper').width === 1260")
         assert page.evaluate("state.mode") == "strokes"
         assert page.evaluate("state.strokeRows[1].chars") == "上下大小"
+
+        # 无笔画行：只练字例，一个字占一行
+        page.locator("#editStrokes").click()
+        page.locator('#strokeLibrary [data-stroke="none"]').click()
+        assert page.locator("#strokeRows .stroke-row").count() == 4, "应追加一行无笔画"
+        assert page.locator('#strokeRows .stroke-row').nth(3).get_attribute("data-no-stroke") == "true"
+        page.locator("#strokeRows .stroke-row").nth(3).locator(".stroke-row-chars").fill("张三丰")
+        page.locator("#applyStrokes").click()
+        page.wait_for_timeout(300)
+        assert page.evaluate("state.strokeRows.length === 4")
+        assert page.evaluate("state.strokeRows[3].id === 'none'")
+        # 三个字各占一行，每行都是「示范 1 格 + 描红若干格」（无笔画行排在最后）
+        layout = page.evaluate("""() => makeRows(getGeometry()).slice(-3).map((row) => ({
+          chars: Array.from(new Set(row.map((cell) => cell.char))),
+          cells: row.length,
+          dark: row[0].dark === true,
+          blank: row.filter((cell) => cell.blank).length }))""")
+        assert [item["chars"] for item in layout] == [["张"], ["三"], ["丰"]], layout
+        assert all(item["cells"] == 1 + page.evaluate("state.charTraceCount") and item["dark"] for item in layout), layout
+        # 字例描红数量与笔画描红数量互不影响
+        assert page.locator("#charTraceRow").is_visible(), "有无笔画行时应显示字例描红数量"
+        stroke_cells = page.evaluate("makeRows(getGeometry())[0].length")
+        page.locator("#charTraceCount").fill("2")
+        page.wait_for_timeout(250)
+        assert page.evaluate("makeRows(getGeometry()).slice(-3).every((row) => row.length === 3)"), "字例描红数量应作用于无笔画行"
+        assert page.evaluate("makeRows(getGeometry())[0].length") == stroke_cells, "字例描红不应影响笔画行"
+        page.locator("#traceCount").fill("3")
+        page.wait_for_timeout(250)
+        assert page.evaluate("makeRows(getGeometry()).slice(-3).every((row) => row.length === 3)"), "改笔画描红不应影响字例行"
+        page.locator("#traceCount").fill("5")
+        page.locator("#charTraceCount").fill("5")
+        page.wait_for_timeout(250)
+        page.reload()
+        page.wait_for_function("document.querySelector('#paper').width === 1260")
+        assert page.evaluate("state.strokeRows[3].id") == "none" and page.evaluate("state.strokeRows[3].chars") == "张三丰", "无笔画行应持久化"
+        assert page.evaluate("state.charTraceCount") == 5
+        page.locator('[data-mode="hanzi"]').click()
+        page.wait_for_timeout(200)
+        assert page.locator("#strokeGapRow").is_hidden(), "汉字模式不显示空白格滑块"
+        assert page.locator("#charTraceRow").is_hidden(), "汉字模式不显示字例描红滑块"
+        page.locator('[data-mode="strokes"]').click()
+        page.wait_for_timeout(200)
         page.screenshot(path=str(OUT / "shujian-strokes.png"), full_page=True)
-        checks.append("笔画字帖 / 检索 / 增删改 / 复制 / 持久化")
+        checks.append("笔画字帖 / 检索 / 增删改 / 复制 / 空白格 / 无笔画行（独立描红数量） / 持久化")
 
         # 汉字模式逐格布局
         page.locator("#reset").click()

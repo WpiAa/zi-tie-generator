@@ -86,7 +86,7 @@
           <div id="cellTools" class="segmented" role="group" aria-label="格子字样"><button data-cell-type="demo" aria-pressed="true">示范</button><button data-cell-type="trace" aria-pressed="false">描红</button><button data-cell-type="blank" aria-pressed="false">留白</button></div>
           <div id="rowCells" class="row-cells" role="group" aria-label="每行格子位置"></div>
         </section>
-        <section><h3>描 红</h3><div id="legacyTraceCount"><label class="range-label" for="traceCount">描红数量<output id="traceCountValue"></output></label><input id="traceCount" type="range" min="0" max="16" step="1"></div><label class="color-row" for="traceColor">描红颜色<input id="traceColor" type="color"></label><label class="color-row" for="lineColor">格线颜色<input id="lineColor" type="color"></label><div class="palette" aria-label="配色方案"><button data-palette="green" title="青竹" aria-label="青竹" style="--swatch:#73968a"></button><button data-palette="red" title="朱砂" aria-label="朱砂" style="--swatch:#bd7975"></button><button data-palette="gray" title="烟墨" aria-label="烟墨" style="--swatch:#989da5"></button><button data-palette="blue" title="天青" aria-label="天青" style="--swatch:#8aa9bd"></button></div></section>
+        <section><h3>描 红</h3><div id="legacyTraceCount"><label class="range-label" for="traceCount">描红数量<output id="traceCountValue"></output></label><input id="traceCount" type="range" min="0" max="16" step="1"></div><div id="strokeGapRow" hidden><label class="range-label" for="strokeGap">笔画与字例间距<output id="strokeGapValue"></output></label><input id="strokeGap" type="range" min="0" max="6" step="1"></div><div id="charTraceRow" hidden><label class="range-label" for="charTraceCount">字例描红数量<output id="charTraceCountValue"></output></label><input id="charTraceCount" type="range" min="0" max="16" step="1"></div><label class="color-row" for="traceColor">描红颜色<input id="traceColor" type="color"></label><label class="color-row" for="lineColor">格线颜色<input id="lineColor" type="color"></label><div class="palette" aria-label="配色方案"><button data-palette="ink" title="石板" aria-label="石板" style="--swatch:#64748b"></button><button data-palette="green" title="青竹" aria-label="青竹" style="--swatch:#73968a"></button><button data-palette="red" title="朱砂" aria-label="朱砂" style="--swatch:#bd7975"></button><button data-palette="gray" title="烟墨" aria-label="烟墨" style="--swatch:#989da5"></button><button data-palette="blue" title="天青" aria-label="天青" style="--swatch:#8aa9bd"></button></div></section>
       </aside>
     </div>
     <footer class="site-footer"><span>书间 <span class="footer-dot">·</span> 留一方纸，安放笔墨</span><span>今日亦是习字好时节</span></footer>
@@ -94,7 +94,7 @@
 
   <dialog id="strokeDialog" class="stroke-dialog" aria-labelledby="strokeDialogTitle">
     <div class="dialog-head">
-      <div><h2 id="strokeDialogTitle">笔画输入</h2><p class="dialog-hint">点击左侧笔画即可添加，字例可自行删改</p></div>
+      <div><h2 id="strokeDialogTitle">笔画输入</h2><p class="dialog-hint">点击左侧笔画即可添加；选「无笔画」只练字例，一个字占一行</p></div>
       <button id="closeStrokeDialog" class="icon-button" type="button" aria-label="关闭"><i data-lucide="x"></i></button>
     </div>
     <div class="dialog-body">

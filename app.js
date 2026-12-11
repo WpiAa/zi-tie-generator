@@ -7,23 +7,37 @@ const MAX_COLUMNS = Math.floor((PAGE_W - MIN_MARGIN * MM * 2) / (MIN_CELL * MM))
 const STORAGE_KEY = 'shujian-settings-v1';
 
 const defaultStrokeRows = () => [{ id: 'heng', chars: '一二三' }, { id: 'shu', chars: '十干中' }, { id: 'pie', chars: '人天' }];
+/* 「无笔画」行：不画笔画，只练字例，一个字占一行（用于抄姓名、成语等）。 */
+const NO_STROKE = 'none';
+const isNoStroke = (id) => id === NO_STROKE;
+const isStrokeRowId = (id) => isNoStroke(id) || Boolean(Strokes.byId(id));
+const MAX_STROKE_GAP = 6;
 const defaults = {
   mode: 'hanzi', content: '春风化雨\n山水清音\n静心习字', sheetTitle: '一日一字 · 春和景明', titleSize: 40,
   titleFixed: true, showMeta: true, showPageNumber: true, grid: 'mi', cellSize: 15, rowGap: 5, margin: 20,
-  font: 'kai', fontSize: 72, offset: 0, strokeSize: 100, strokeOffset: 0,
+  font: 'kai', fontSize: 72, offset: 0, strokeSize: 100, strokeOffset: 0, strokeGap: 2,
   pinyin: true, pinyinFirst: true, highlight: true,
-  blankRow: false, blankCol: false, traceCount: 5, traceColor: '#b8c8bc', lineColor: '#91aa97',
+  blankRow: false, blankCol: false, traceCount: 5, charTraceCount: 5, traceColor: '#94a3b8', lineColor: '#64748b',
+  colorsRev: 2,
   fontSource: 'common', rowPattern: null, strokeRows: defaultStrokeRows()
 };
 let state = { ...defaults };
+let stored = null;
 try {
-  const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
   if (stored && typeof stored === 'object') state = { ...defaults, ...stored };
 } catch {}
 if (!Array.isArray(state.strokeRows) || !state.strokeRows.length) state.strokeRows = defaultStrokeRows();
 state.strokeRows = state.strokeRows
-  .filter((row) => row && typeof row.id === 'string' && Strokes.byId(row.id))
+  .filter((row) => row && typeof row.id === 'string' && isStrokeRowId(row.id))
   .map((row) => ({ id: row.id, chars: String(row.chars ?? '') }));
+/* 新默认配色是石板蓝；旧存档若还停在老默认色，跟着换过来，自定义过的颜色保持不动。 */
+if (!stored || stored.colorsRev !== 2) {
+  if (state.traceColor === '#b8c8bc' && state.lineColor === '#91aa97') {
+    state.traceColor = defaults.traceColor; state.lineColor = defaults.lineColor;
+  }
+  state.colorsRev = 2;
+}
 
 const modes = {
   hanzi: ['汉字字帖', '每个汉字独占一行'],
@@ -39,7 +53,7 @@ const samples = {
   daily: '认真\n温暖\n善良\n勇敢\n好好生活'
 };
 const fonts = { kai: 'KaiTi, STKaiti, "MaShanZheng", serif', brush: 'MaShanZheng, KaiTi, serif', song: 'SimSun, "Songti SC", serif', sans: '"Microsoft YaHei", sans-serif' };
-const palettes = { green: ['#b8c8bc', '#91aa97'], red: ['#dbb0ac', '#be8b86'], gray: ['#bfc2c6', '#969da4'], blue: ['#b9cedd', '#8daabd'] };
+const palettes = { ink: ['#94a3b8', '#64748b'], green: ['#b8c8bc', '#91aa97'], red: ['#dbb0ac', '#be8b86'], gray: ['#bfc2c6', '#969da4'], blue: ['#b9cedd', '#8daabd'] };
 const PUNCTUATION = /^[，。、；：？！“”‘’（）《》〈〉【】…—·,.;:?!'"()\[\]]$/;
 const HAN = /\p{Script=Han}/u;
 
@@ -47,7 +61,7 @@ const fields = Object.keys(defaults).filter((key) => {
   const element = $(key);
   return element && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT');
 });
-const numeric = new Set(['cellSize', 'rowGap', 'margin', 'fontSize', 'offset', 'strokeSize', 'strokeOffset', 'traceCount', 'titleSize']);
+const numeric = new Set(['cellSize', 'rowGap', 'margin', 'fontSize', 'offset', 'strokeSize', 'strokeOffset', 'strokeGap', 'traceCount', 'charTraceCount', 'titleSize']);
 /* 旧版本存下的数值可能落在新滑块范围之外，加载时按控件的 min/max 收敛一次。 */
 fields.forEach((key) => {
   const element = $(key);
@@ -61,6 +75,14 @@ let pages = [], pageIndex = 0, zoom = 1, debounce, saveTimer, renderVersion = 0,
 let cellTool = 'demo';
 let brushFont = null;
 const refreshIcons = () => window.lucide?.createIcons();
+
+/* 滑块已走完的部分用深色填充（--p），一眼能看出当前值落在哪个位置。 */
+function syncRangeFill(element) {
+  if (!element || element.type !== 'range') return;
+  const min = Number(element.min) || 0, max = Number(element.max) || 100;
+  const percent = max > min ? ((Number(element.value) - min) / (max - min)) * 100 : 0;
+  element.style.setProperty('--p', Math.round(percent) + '%');
+}
 
 function toast(message) {
   $('toast').textContent = message; $('toast').classList.add('visible');
@@ -89,20 +111,24 @@ function syncControls() {
     if (element.type === 'checkbox') element.checked = Boolean(state[key]);
     else element.value = key === 'font' && !fonts[state.font] ? 'kai' : state[key];
   });
+  document.querySelectorAll('input[type="range"]').forEach(syncRangeFill);
   for (const name of ['mode', 'grid']) document.querySelectorAll(`[data-${name}]`).forEach((button) => {
     const active = button.dataset[name] === state[name];
     button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active));
   });
   document.querySelectorAll('[data-palette]').forEach((button) => button.classList.toggle('active', palettes[button.dataset.palette][1] === state.lineColor));
   $('modeTitle').textContent = modes[state.mode][0]; $('inputHint').textContent = modes[state.mode][1];
-  for (const [key, unit] of [['cellSize', ' mm'], ['rowGap', ' mm'], ['fontSize', '%'], ['offset', '%'], ['strokeSize', '%'], ['strokeOffset', '%'], ['traceCount', ' 个'], ['titleSize', ' px']]) $(key + 'Value').textContent = state[key] + unit;
+  for (const [key, unit] of [['cellSize', ' mm'], ['rowGap', ' mm'], ['fontSize', '%'], ['offset', '%'], ['strokeSize', '%'], ['strokeOffset', '%'], ['strokeGap', ' 格'], ['traceCount', ' 个'], ['charTraceCount', ' 个'], ['titleSize', ' px']]) $(key + 'Value').textContent = state[key] + unit;
   const strokes = state.mode === 'strokes';
   /* 笔画模式里字号/偏移控制的是「字例文字」，笔画本身另有大小与偏移，
      所以把原来的两个标签改名，避免两组滑块同名。 */
   $('fontSizeLabel').textContent = strokes ? '字例大小' : '字体大小';
   $('offsetLabel').textContent = strokes ? '字例偏移' : '上下偏移';
   $('strokeStyleRow').hidden = !strokes;
-  $('charCount').textContent = strokes ? `${state.strokeRows.length} 行` : Array.from(state.content.replace(/\s/g, '')).length + ' 字';
+  $('strokeGapRow').hidden = !strokes;
+  /* 字例描红只影响「无笔画」行，没有这类行时不必占位置。 */
+  $('charTraceRow').hidden = !strokes || !state.strokeRows.some((row) => isNoStroke(row.id));
+  $('charCount').textContent = strokes ? `${state.strokeRows.length} 项` : Array.from(state.content.replace(/\s/g, '')).length + ' 字';
   $('textContent').hidden = strokes; $('strokeContent').hidden = !strokes; $('sampleSection').hidden = strokes;
   document.querySelector('.page-banner').classList.toggle('slim', strokes);
   if (strokes) renderStrokeSummary();
@@ -217,6 +243,21 @@ function paintPreview(canvas, id, size, color) {
   Strokes.paint(context, id, size, color, 0.9);
 }
 
+/* 「无笔画」行的缩略图：虚线方框 + 一个「字」，表示这里只放字例。 */
+function paintEmptyPreview(canvas, size, color = '#8fa095') {
+  const ratio = 2;
+  canvas.width = size * ratio; canvas.height = size * ratio;
+  canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
+  const context = canvas.getContext('2d');
+  context.scale(ratio, ratio);
+  context.strokeStyle = color; context.lineWidth = 1; context.setLineDash([3, 3]);
+  context.strokeRect(2.5, 2.5, size - 5, size - 5);
+  context.setLineDash([]);
+  context.fillStyle = color; context.textAlign = 'center'; context.textBaseline = 'middle';
+  context.font = `${Math.max(9, Math.round(size * 0.5))}px "Microsoft YaHei", sans-serif`;
+  context.fillText('字', size / 2, size / 2 + 0.5);
+}
+
 function iconButton(name, label, onClick) {
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'icon-button';
@@ -234,21 +275,39 @@ function renderStrokeSummary() {
   }
   list.replaceChildren(...state.strokeRows.map((row) => {
     const item = document.createElement('li');
-    const canvas = document.createElement('canvas'); paintPreview(canvas, row.id, 22, '#303c34');
-    const name = document.createElement('b'); name.textContent = Strokes.byId(row.id)?.name || '';
+    const canvas = document.createElement('canvas');
+    if (isNoStroke(row.id)) paintEmptyPreview(canvas, 22); else paintPreview(canvas, row.id, 22, '#303c34');
+    const name = document.createElement('b'); name.textContent = isNoStroke(row.id) ? '字例' : (Strokes.byId(row.id)?.name || '');
     const chars = document.createElement('span'); chars.textContent = row.chars || '—';
     item.append(canvas, name, chars); return item;
   }));
 }
 
+/* 「无笔画」不是真正的笔画，只在库里作为一行特殊入口出现。 */
+const NO_STROKE_ITEM = { id: NO_STROKE, name: '无笔画', chars: '', search: '无笔画 纯字例 空白 姓名 none wubihua wbh kongbai' };
+
 function renderLibrary(query = '') {
   const keyword = query.trim().toLowerCase();
   const matched = Strokes.all.filter((item) => !keyword || item.search.includes(keyword));
+  const ghost = !keyword || NO_STROKE_ITEM.search.includes(keyword);
   const library = $('strokeLibrary');
   library.replaceChildren();
   $('strokeSearchStatus').textContent = keyword
-    ? `找到 ${matched.length} 个笔画`
-    : `共 ${Strokes.all.length} 个笔画，按类别分组`;
+    ? `找到 ${matched.length + (ghost ? 1 : 0)} 个选项`
+    : `共 ${Strokes.all.length} 个笔画，另有「无笔画」只练字例`;
+  if (ghost) {
+    const section = document.createElement('div'); section.className = 'stroke-group';
+    const title = document.createElement('h4'); title.textContent = '其 他';
+    const grid = document.createElement('div'); grid.className = 'stroke-grid';
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'stroke-chip ghost'; chip.dataset.stroke = NO_STROKE;
+    chip.title = '无笔画｜只写例字，一个字占一行';
+    const canvas = document.createElement('canvas'); paintEmptyPreview(canvas, 34, '#93a397');
+    const label = document.createElement('span'); label.textContent = '无笔画';
+    chip.append(canvas, label);
+    chip.addEventListener('click', () => addStrokeRow(NO_STROKE_ITEM));
+    grid.append(chip); section.append(title, grid); library.append(section);
+  }
   for (const group of Strokes.groups) {
     const items = group.items.filter((item) => matched.includes(item));
     if (!items.length) continue;
@@ -286,13 +345,17 @@ function renderDraft() {
     container.append(empty); return;
   }
   draftRows.forEach((row, index) => {
+    const noStroke = isNoStroke(row.id);
     const element = document.createElement('div'); element.className = 'stroke-row';
+    if (noStroke) element.dataset.noStroke = 'true';
     const canvas = document.createElement('canvas'); canvas.className = 'stroke-row-preview';
-    paintPreview(canvas, row.id, 26, '#303c34');
-    const name = document.createElement('span'); name.className = 'stroke-row-name'; name.textContent = Strokes.byId(row.id)?.name || '未知';
+    if (noStroke) paintEmptyPreview(canvas, 26); else paintPreview(canvas, row.id, 26, '#303c34');
+    const name = document.createElement('span'); name.className = 'stroke-row-name';
+    name.textContent = noStroke ? '无笔画' : (Strokes.byId(row.id)?.name || '未知');
     const input = document.createElement('input');
     input.className = 'stroke-row-chars'; input.type = 'text'; input.value = row.chars; input.maxLength = 40;
-    input.placeholder = '字例，可留空'; input.setAttribute('aria-label', `${name.textContent} 的字例`);
+    input.placeholder = noStroke ? '要练的字，如：姓名（一个字一行）' : '字例，可留空';
+    input.setAttribute('aria-label', `${name.textContent} 的字例`);
     input.addEventListener('input', () => { draftRows[index].chars = input.value; });
     const copy = iconButton('copy', '复制本行（按住 Alt 复制 5 行）', (event) => {
       const count = event.altKey ? 5 : 1;
@@ -338,16 +401,36 @@ function makeRows(geometry) {
 
   if (state.mode === 'strokes') {
     const width = geometry.columns;
-    for (const entry of state.strokeRows) {
-      if (!Strokes.byId(entry.id)) continue;
-      const chars = Array.from(String(entry.chars || '').replace(/\s/g, ''));
-      const readings = window.pinyinPro ? window.pinyinPro.pinyin(chars.join(''), { type: 'array' }) : [];
-      const cells = [{ stroke: entry.id, dark: true }];
-      for (let index = 0; index < state.traceCount; index++) cells.push({ stroke: entry.id, dark: false });
-      chars.forEach((char, index) => cells.push({ char, reading: readings[index], dark: false }));
+    const traces = Math.max(0, Math.trunc(Number(state.traceCount) || 0));
+    /* 无笔画行的字例描红单独计数，不受笔画描红数量影响。 */
+    const charTraces = Math.max(0, Math.trunc(Number(state.charTraceCount) || 0));
+    const gap = Math.max(0, Math.min(MAX_STROKE_GAP, Math.trunc(Number(state.strokeGap) || 0)));
+    const split = (cells) => {
       for (let start = 0; start < cells.length; start += width) {
         putRow(cells.slice(start, start + width).map((cell, index) => ({ ...cell, column: index })));
       }
+    };
+    for (const entry of state.strokeRows) {
+      const noStroke = isNoStroke(entry.id);
+      if (!noStroke && !Strokes.byId(entry.id)) continue;
+      const chars = Array.from(String(entry.chars || '').replace(/\s/g, ''));
+      const readings = window.pinyinPro ? window.pinyinPro.pinyin(chars.join(''), { type: 'array' }) : [];
+      if (noStroke) {
+        /* 无笔画行：一个字一行（示范 1 格 + 描红 N 格），适合抄写姓名这类多字内容。 */
+        if (!chars.length) { putRow([]); continue; }
+        chars.forEach((char, charIndex) => {
+          const cells = [{ char, reading: readings[charIndex], dark: true }];
+          for (let index = 0; index < charTraces; index++) cells.push({ char, reading: readings[charIndex], dark: false });
+          split(cells);
+        });
+        continue;
+      }
+      const cells = [{ stroke: entry.id, dark: true }];
+      for (let index = 0; index < traces; index++) cells.push({ stroke: entry.id, dark: false });
+      /* 描红与字例之间留出可调的空白格，让笔画与例字在纸上分开。 */
+      for (let index = 0; index < gap; index++) cells.push({ blank: true });
+      chars.forEach((char, index) => cells.push({ char, reading: readings[index], dark: false }));
+      split(cells);
     }
     if (!rows.length) rows.push([]);
     return rows;
@@ -413,6 +496,7 @@ function drawGrid(context, x, y, geometry) {
 
 function drawCell(context, cell, x, y, geometry) {
   const size = geometry.size, top = y + geometry.pinyinHeight;
+  if (cell.blank) return; /* 空白格：只留格线 */
   if (cell.stroke) {
     context.save();
     context.translate(x, top + size * state.strokeOffset / 100);
@@ -420,6 +504,7 @@ function drawCell(context, cell, x, y, geometry) {
     context.restore();
     return;
   }
+  if (!cell.char) return; /* 防御：没有字就不写，避免画出 "undefined" */
   const family = fonts[state.font] || fonts.kai;
   context.fillStyle = cell.dark ? '#303c34' : state.traceColor;
   context.textAlign = 'center'; context.textBaseline = 'middle';
@@ -561,7 +646,7 @@ $('strokeSearch').addEventListener('input', (event) => renderLibrary(event.targe
 $('closeStrokeDialog').addEventListener('click', closeStrokeDialog);
 $('cancelStrokes').addEventListener('click', closeStrokeDialog);
 $('applyStrokes').addEventListener('click', () => {
-  state.strokeRows = draftRows.filter((row) => Strokes.byId(row.id)).map((row) => ({ id: row.id, chars: row.chars }));
+  state.strokeRows = draftRows.filter((row) => isStrokeRowId(row.id)).map((row) => ({ id: row.id, chars: row.chars }));
   pageIndex = 0; update(); closeStrokeDialog();
 });
 $('strokeDialog').addEventListener('click', (event) => { if (event.target === $('strokeDialog')) closeStrokeDialog(); });
